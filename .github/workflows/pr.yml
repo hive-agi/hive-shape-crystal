@@ -1,0 +1,33 @@
+name: pr
+
+# Pull-request check. The shared steps are defined once, in the composite
+# action hive-agi/hive-build .github/actions/pr-ci; this file adds only the
+# Crystal toolchain. Bump the pinned commit, never copy the steps here.
+
+on:
+  pull_request:
+    branches: [staging, main]
+  workflow_dispatch:
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Crystal
+        run: .github/scripts/install-crystal.sh
+      - name: Check the golden Crystal project
+        run: .github/scripts/check-golden.sh
+      - uses: hive-agi/hive-build/.github/actions/pr-ci@663e223e3823dbedd03c5d709b826fcec4b6378e
+        with:
+          java-version: '25'

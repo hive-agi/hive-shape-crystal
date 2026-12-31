@@ -1,0 +1,10 @@
+.cpcache/
+.nrepl-port
+.lsp/
+.clj-kondo/
+target/
+classes/
+local.deps.edn
+*.class
+*.jar
+*.dwarf

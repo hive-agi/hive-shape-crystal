@@ -1,0 +1,7 @@
+name: crmod
+version: 0.1.0
+crystal: 1.22.3
+license: LicenseRef-MITNC-1.1
+targets:
+  crmod:
+    main: src/crmod.cr

@@ -1,0 +1,12 @@
+{:lib      io.github.hive-agi/hive-shape-crystal
+ :minor    1
+ :license  {:name "LicenseRef-MITNC-1.1" :url "https://github.com/the-shop/mitnc/blob/v1.1/LICENSE"}
+ :scm-url  "https://github.com/hive-agi/hive-shape-crystal"
+ :src-dirs ["src" "resources"]
+ :publish  :clojars
+
+ ;; release.yml is rendered from the bb-build template (bb ci:sync).
+ ;; staging-gate.yml is the public form of its template: no private registry.
+ :ci {:managed #{:release}
+      :release-steps [{:name "Install Crystal" :run ".github/scripts/install-crystal.sh"}
+                      {:name "Check the golden Crystal project" :run ".github/scripts/check-golden.sh"}]}}

@@ -1,0 +1,11 @@
+{:addon/id "hive.shape.crystal"
+ :addon/kind :addon
+ :addon/type :native
+ :addon/init-ns "hive-shape-crystal.crystal-init"
+ :addon/init-fn "addon-ctor"
+ :addon/requires-capabilities #{:shape/lang-tiers}
+ :addon/capabilities #{:shape/lang-tier :health-reporting}
+ :addon/description "The Crystal language tier"
+ :addon/maturity :experimental
+ :addon/trust-class :foss
+ :addon/license "LicenseRef-MITNC-1.1"}

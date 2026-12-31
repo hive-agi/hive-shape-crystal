@@ -1,0 +1,8 @@
+{:project-id "hive-shape-crystal"
+ :parent "hive"
+ :description "The Crystal language tier for hive-shape-contracts: Crystal-as-data. AST from Crystal's own parser, `crystal tool format` as oracle. Leaf lib: depends on public libraries only."
+ :license "LicenseRef-MITNC-1.1"
+ :language :clojure
+ :type :library
+ :tags ["hive-shape" "crystal" "polyglot" "lang-tier" "carto" "leaf-lib"]
+ :carto {:source-roots ["dev" "resources" "src" "test"]}}
