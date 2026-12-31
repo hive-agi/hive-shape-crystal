@@ -41,7 +41,7 @@
         (tree-seq coll? #(if (map? %) (vals %) (seq %)) root)))
 
 (defn- type-catalog [rows]
-  {:constants (group-by :path (filter :type? rows))})
+  (scope/with-namespaces {:constants (group-by :path (filter :type? rows))}))
 
 (defn catalog
   "Index same-file types, ancestors and macros for declaration lookup."

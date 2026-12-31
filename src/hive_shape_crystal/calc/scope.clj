@@ -60,38 +60,61 @@
   [owner]
   (take-while seq (iterate pop (vec owner))))
 
+(defn with-namespaces
+  "Add the modules Crystal creates for undeclared prefixes of a declared path.
+   `module A::B::C` alone also defines A and A::B. They have no declaration, so
+   they stay outside :constants and their rows are marked :implicit?."
+  [{:keys [constants] :as catalog}]
+  (assoc catalog :namespaces
+         (into {}
+               (comp (mapcat (fn [path] (map #(subvec path 0 %) (range 1 (count path)))))
+                     (remove #(contains? constants %))
+                     (distinct)
+                     (map (fn [path] [path {:path path :label "Module" :type? true :exported true :implicit? true}])))
+               (keys constants))))
+
 (declare resolve-type-row resolved-path)
 
 (defn resolve-path
   "Look up each segment, returning {:rows [...] :rule kw} for resolved steps.
    Search the type, then its ancestors, then repeat in each actual enclosing
-   namespace. After the first segment, do not search enclosing namespaces."
-  [{:keys [constants parents] :as catalog} {:keys [owner scopes type-vars alias-trail opening?] :as context} {:keys [names global]}]
+   namespace. After the first segment, do not search enclosing namespaces.
+   A type's undeclared modules come after its declared and inherited names:
+   the compiler creates a module only when the name does not resolve."
+  [{:keys [constants namespaces parents] :as catalog} {:keys [owner scopes type-vars alias-trail opening?] :as context} {:keys [names global]}]
   (let [owner (or (not-empty owner) (peek scopes))
         chain (namespace-chain owner)
         context (assoc context :scopes chain)]
     (letfn [(in [ns-path name rule private?]
               (let [rows (visible-constant (get constants (conj ns-path name)) ns-path context (or opening? private?))]
                 (when (seq rows) {:rows rows :rule rule})))
+            (undeclared [ns-path name rule]
+              (when-let [row (get namespaces (conj ns-path name))] {:rows [row] :rule rule}))
             (inherited [ns-path name private?]
-              (some (fn [[parent _]] (in parent name :ancestor-constant private?))
+              (some (fn [[parent _]] (or (in parent name :ancestor-constant private?)
+                                         (undeclared parent name :ancestor-constant)))
                     (ancestors parents [ns-path :instance])))
             (relative-head [name]
               (or (some (fn [ns-path]
                           (or (in ns-path name :lexical-constant true)
                               (when (and (= ns-path owner) (= name (peek ns-path)))
                                 (in (pop ns-path) name :lexical-constant true))
-                              (inherited ns-path name true))) chain)
-                  (in [] name :lexical-constant true)))]
+                              (inherited ns-path name true)
+                              (undeclared ns-path name :lexical-constant))) chain)
+                  (in [] name :lexical-constant true)
+                  (undeclared [] name :lexical-constant)))]
       (when-let [head (first names)]
         (when-not (and (not global) (contains? type-vars head))
-          (when-let [start (if global (in [] head :qualified-constant false) (relative-head head))]
+          (when-let [start (if global
+                             (or (in [] head :qualified-constant false) (undeclared [] head :qualified-constant))
+                             (relative-head head))]
             (loop [result [start] remaining (next names)]
               (if-let [name (first remaining)]
                 (let [row (first (:rows (peek result)))
                       path (:path (resolve-type-row catalog alias-trail row))
                       found (when path (or (in path name :qualified-constant false)
-                                           (inherited path name false)))]
+                                           (inherited path name false)
+                                           (undeclared path name :qualified-constant)))]
                   (if found (recur (conj result found) (next remaining)) result))
                 result))))))))
 

@@ -395,22 +395,23 @@
 (defn- catalog
   "Group declarations by Crystal constant path, dispatch key, and field."
   [rows]
-  (reduce
-   (fn [acc {:keys [path mode name owner field method-names shape] :as row}]
-     (let [acc (cond-> acc
-                 path (update-in [:constants path] (fnil conj []) row)
-                 field (update-in [:fields field] (fnil conj []) row)
-                 (= :macro mode) (update :macro-names (fnil conj #{}) name))]
-       (if mode
-         (reduce (fn [a [method shape]]
-                   (let [target (cond-> (assoc row :shape shape)
-                                  (= :def (:kind row)) (assoc :dispatch-signature (method-signature row)))]
-                     (cond-> (update-in a [:methods [owner mode method]] (fnil conj []) target)
-                       (and (seq owner) (#{:class :instance} mode))
-                       (update-in [:receiver-methods method] (fnil conj []) target))))
-                 acc (or method-names [[name shape]]))
-         acc)))
-   {} rows))
+  (scope/with-namespaces
+   (reduce
+    (fn [acc {:keys [path mode name owner field method-names shape] :as row}]
+      (let [acc (cond-> acc
+                  path (update-in [:constants path] (fnil conj []) row)
+                  field (update-in [:fields field] (fnil conj []) row)
+                  (= :macro mode) (update :macro-names (fnil conj #{}) name))]
+        (if mode
+          (reduce (fn [a [method shape]]
+                    (let [target (cond-> (assoc row :shape shape)
+                                   (= :def (:kind row)) (assoc :dispatch-signature (method-signature row)))]
+                      (cond-> (update-in a [:methods [owner mode method]] (fnil conj []) target)
+                        (and (seq owner) (#{:class :instance} mode))
+                        (update-in [:receiver-methods method] (fnil conj []) target))))
+                  acc (or method-names [[name shape]]))
+          acc)))
+    {} rows)))
 
 (defn- resolve-method-owners
   "Resolve explicit receiver declarations from where they were written."
@@ -650,7 +651,7 @@
         tiers (if barrier (concat prefix [[barrier :class]]) tiers)
         result (scope/method-targets catalog (assoc ctx :tiers tiers :generated-at [barrier :class]
                                                         :generated family) :class "new" call)]
-    (or result (when (and (not barrier)
+    (or result (when (and (not barrier) (not (:implicit? target))
                           (not-any? #(get methods [(first %) (second %) "new"]) tiers))
                  {:rows [(assoc target :call-rule :implicit-constructor)]}))))
 
@@ -769,9 +770,31 @@
      :target-file (:file row) :node node :rel rel :rule rule :confidence score :site span
      :line (or (first span) (first (:span node)))}))
 
+(defn- preferred-rows
+  "Order declarations of one constant by how plausibly the using file denotes them.
+   First those some entry point loads together with the file, then for a value
+   the one in the file itself, and a spec's declaration after the application's."
+  [loaders {:keys [file]} rows]
+  (if (next rows)
+    (sort-by (fn [{:keys [type? test] declared :file}]
+               [(not (co-loaded? loaders file declared))
+                (not (or type? (= file declared)))
+                (boolean test)])
+             rows)
+    rows))
+
+(defn- alternatives
+  "Count the values one use can denote. A program defines a constant once, so a
+   declaration that no entry point loads together with the use is not one of
+   them, unless none is loaded together with it."
+  [loaders {:keys [file]} rows]
+  (let [loaded (count (filter #(co-loaded? loaders file (:file %)) rows))]
+    (if (zero? loaded) (count rows) loaded)))
+
 (defn- path-evidence
-  "Resolve written path tokens; openings of one indexed type are not alternatives."
-  [catalog lines {:keys [ctx role node] :as event} for-refs?]
+  "Resolve written path tokens; openings of one indexed type are not alternatives.
+   Undeclared modules take part in the lookup but have nothing to point at."
+  [catalog loaders lines {:keys [ctx role node] :as event} for-refs?]
   (let [steps (if-let [owner (:written-owner role)]
                 (let [start (- (count owner) (inc (count (:names node))))]
                   (mapv (fn [n]
@@ -783,10 +806,11 @@
         tokens (path-tokens node lines)]
     (mapcat (fn [i {:keys [rows rule]}]
               (when-let [token (get tokens i)]
-                (let [leaf? (= i n)
+                (let [rows (preferred-rows loaders ctx (remove :implicit? rows))
+                      leaf? (= i n)
                       rel (or (when leaf? (:rel role)) :usage)
                       type? (and (seq rows) (every? :type? rows))
-                      ambiguous? (and (not type?) (> (count rows) 1))
+                      ambiguous? (and (not type?) (> (alternatives loaders ctx rows) 1))
                       rule (or (when leaf? (:rule role)) rule)
                       candidates (if for-refs? rows (take 1 rows))]
                   (for [row candidates :when (or (not (#{:inherits :raises} rel)) (:type? row))]
@@ -950,7 +974,7 @@
     (let [lines (file-lines (:file ctx))]
       (map #(loader-confidence loaders %)
            (case event
-             :path (path-evidence catalog lines occurrence for-refs?)
+             :path (path-evidence catalog loaders lines occurrence for-refs?)
              (:call :proc-pointer) (call-evidence catalog lines occurrence for-refs?)
              :implicit-method (implicit-call-evidence catalog lines occurrence)
              :field (field-evidence catalog lines occurrence)
@@ -1124,8 +1148,16 @@
          (concat methods) distinct
          (sort-by (juxt :from :line :rel :to :rule)) vec)))
 
+(defn- public-node
+  "Project a row for a host. :name is the part of :id after :module, qualified
+   by the receiver and numbered for overloads, so a host that stores a node
+   under module and name gives each declaration its own address."
+  [{:keys [id module] :as row}]
+  (assoc (select-keys row public-node-keys) :name (subs id (inc (count module)))))
+
 (defn index-module
   "Index a Crystal root, or answer a cheap `{:available? bool}` with :probe?.
+   Every node's :id is its :module, a slash, and its :name.
    Opts may inject a parser port. Batch and root failures are refusals; a
    syntax error affects only the declarations and relations of its file.
    Surviving overloads matched only by call shape are alternatives at 0.55,
@@ -1137,7 +1169,7 @@
     (let [{:keys [root rows packages errors] :as data} (analysis-data root opts)]
       (if (:error data)
         data
-        (let [nodes (mapv #(select-keys % public-node-keys) rows)
+        (let [nodes (mapv public-node rows)
               edges (index-edges data)]
           {:root root :language :crystal :packages packages :nodes nodes :edges edges :errors errors
            :stats {:files (count packages) :nodes (count nodes) :edges (count edges) :errors (count errors)}})))))

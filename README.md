@@ -13,14 +13,13 @@ and make sure `crystal --version` works. The JVM code resolves the executable
 from the host's `[:formatters :crystal :binary]` setting, then
 `HIVE_SHAPE_CRYSTAL`, then a registered toolchain deriver, then `PATH`.
 Use a JDK and the [Clojure CLI](https://clojure.org/guides/install_clojure);
-CI uses JDK 25. In a tools.deps project, add the Clojars coordinate once the
-release is available:
+CI uses JDK 25. In a tools.deps project, add the Clojars coordinate:
 
 ```clojure
 {:deps {io.github.hive-agi/hive-shape-crystal {:mvn/version "0.1.0"}}}
 ```
 
-To try a checkout before publication, start `clojure` from its root or use
+To use a checkout instead, start `clojure` from its root or put
 `{:local/root "../hive-shape-crystal"}` in place of `:mvn/version` in a
 neighboring project. The helper is compiled on first use and cached under
 `$XDG_CACHE_HOME/hive-shape-crystal`, or `~/.cache/hive-shape-crystal` if the
@@ -72,6 +71,27 @@ example above.
 | `:pattern` | Read a Crystal pattern with holes for structural matching. |
 | `:evidence :contract`, `:evidence :lower` | Express supported declaration signatures as data and lower eligible bodies for verification. |
 
+## Addresses
+
+An index node's `:id` is its `:module`, a slash, and its `:name`, and `:refs`
+takes that `:id`. The module is the file path from the root, with dots. The
+name carries the enclosing types, so methods of different types stay apart:
+
+| Declaration | Address |
+| --- | --- |
+| instance method `run` of `App::Job` in `src/job.cr` | `src.job/App::Job#run` |
+| class method or macro `build` of `App::Job` | `src.job/App::Job.build` |
+| type or constant | `src.job/App::Job`, `src.job/App::Job::LIMIT` |
+| second overload, or second opening of a type, in the same file | `src.job/App::Job#run~2` |
+
+The number follows source order, so inserting an overload above another one
+renumbers it. In 0.1.0 `:name` was the bare method name, which gave
+`A#author` and `B#author` of one file the same module and name; a host that
+stores nodes by module and name should index again.
+
+`module A::B::C` also defines `A` and `A::B` when nothing else does. Names are
+resolved through such modules, but they have no declaration and no node.
+
 ## Limits
 
 The tier is experimental. It reads syntax; it does not infer types.
@@ -113,8 +133,11 @@ cannot reliably distinguish emitted code from text in those chunks. `:errors`
 counts them and names overriding methods and accessors that share a field; if
 it is not empty, a rename needs more than the listed sites. Names that a macro
 builds by interpolation cannot be found, nor can overloads defined outside the
-indexed root. A type that is renamed also prints its new name at run time.
-Each call analyzes the whole root.
+indexed root. When several files define the same constant, a use belongs to a
+definition that some entry point loads together with it; the index prefers one
+in the application over one in `spec/`, and `:refs` still lists the others. A
+type that is renamed also prints its new name at run time. Each call analyzes
+the whole root.
 
 **Evidence.** Evidence applies only to signatures and bodies the verification
 kernel can represent, which is a small part of ordinary Crystal: 30 of 15,679
@@ -122,12 +145,13 @@ definitions in the corpora below.
 
 ### Measurements
 
-Measured with Crystal 1.22.3 on one development machine, warm JVM:
+Measured with Crystal 1.22.3 on one development machine, warm JVM. The times
+are from 0.1.0; the counts are from 0.1.1:
 
 | Corpus | Files | Index nodes | Index edges | File errors | Index time |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Invidious `src` (1ee5530) | 126 | 1,742 | 6,385 | 0 | 4.6 s |
-| Crystal standard library `src` | 2,200 | 62,539 | 210,706 | 0 | 61.6 s |
+| Invidious `src` (1ee5530) | 126 | 1,742 | 6,646 | 0 | 4.6 s |
+| Crystal standard library `src` | 2,200 | 62,539 | 210,855 | 0 | 61.6 s |
 
 In the Invidious corpus, replacing each of 1,675 declarations with itself
 returned the same bytes. Deleting each one passed `:verify` 1,651 times and was
