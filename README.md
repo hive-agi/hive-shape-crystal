@@ -16,7 +16,7 @@ Use a JDK and the [Clojure CLI](https://clojure.org/guides/install_clojure);
 CI uses JDK 25. In a tools.deps project, add the Clojars coordinate:
 
 ```clojure
-{:deps {io.github.hive-agi/hive-shape-crystal {:mvn/version "0.1.0"}}}
+{:deps {io.github.hive-agi/hive-shape-crystal {:mvn/version "0.1.1"}}}
 ```
 
 To use a checkout instead, start `clojure` from its root or put
