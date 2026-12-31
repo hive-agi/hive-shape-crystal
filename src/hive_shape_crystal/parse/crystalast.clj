@@ -8,7 +8,8 @@
             [clojure.string :as str]
             [hive-shape.lang.toolchain :as toolchain]
             [hive-shape-crystal.crystalcmd :as cmd]
-            [hive-shape-crystal.parse.port :as port])
+            [hive-shape-crystal.parse.port :as port]
+            [hive-shape-crystal.resource :as resource])
   (:import (java.io PushbackReader StringReader)
            (java.nio.file CopyOption Files Path StandardCopyOption)
            (java.nio.file.attribute FileAttribute)))
@@ -70,7 +71,7 @@
             (let [version (cmd/run resolution ["--version"] {:timeout-ms 5000})]
               (if (:error version)
                 version
-                (let [sources (mapv #(slurp (io/resource (str "crystalast/" %)) :encoding "UTF-8") helper-files)
+                (let [sources (mapv #(resource/text (str "crystalast/" %)) helper-files)
                       digest (toolchain/helper-key sources (:ok version))
                       cache (.toPath (.getAbsoluteFile (io/file cache-dir digest)))
                       target (.resolve cache "crystalast")

@@ -4,12 +4,12 @@
 (ns hive-shape-crystal.schema
   "Malli value objects for the reflected Crystal AST and its declaration view."
   (:require [clojure.edn :as edn]
-            [clojure.java.io :as io]
+            [hive-shape-crystal.resource :as resource]
             [malli.core :as m]))
 
 (def vocabulary
   "The generated vocabulary for the supported Crystal compiler release."
-  (edn/read-string (slurp (io/resource "crystalast/vocab.edn") :encoding "UTF-8")))
+  (edn/read-string (resource/text "crystalast/vocab.edn")))
 
 (def Span
   "A parser start or start-and-exclusive-end, in 1-based UTF-16 positions."
