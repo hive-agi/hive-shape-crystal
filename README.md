@@ -1,5 +1,14 @@
 # hive-shape-crystal
 
+<!-- hive-badges -->
+
+[![Clojars Project](https://img.shields.io/clojars/v/io.github.hive-agi/hive-shape-crystal.svg)](https://clojars.org/io.github.hive-agi/hive-shape-crystal)
+[![cljdoc](https://cljdoc.org/badge/io.github.hive-agi/hive-shape-crystal)](https://cljdoc.org/d/io.github.hive-agi/hive-shape-crystal/CURRENT)
+[![CI](https://github.com/hive-agi/hive-shape-crystal/actions/workflows/staging-gate.yml/badge.svg)](https://github.com/hive-agi/hive-shape-crystal/actions/workflows/staging-gate.yml)
+[![License: MIT + No Capture License 1.1](https://img.shields.io/badge/License-MITNC--1.1-blue.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
+<!-- /hive-badges -->
+
 A source-available [Crystal](https://crystal-lang.org) language tier for
 [hive-shape-contracts](https://github.com/hive-agi/hive-spi/tree/main/shape-contracts).
 It lets a Clojure host read Crystal source as EDN, address declarations, and
